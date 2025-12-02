@@ -55,6 +55,10 @@ temp/
 Thumbs.db
 .DS_Store
 
+# Model files (large files)
+*.pt
+runs/
+
 
 
 
