@@ -1,0 +1,95 @@
+import sys
+import argparse
+import torch
+from multiprocessing import freeze_support
+from pathlib import Path
+from ultralytics import YOLO
+
+
+def main():
+    # Parse command line arguments
+    parser = argparse.ArgumentParser(description="Train YOLO PPE Detection Model")
+    parser.add_argument("--resume", action="store_true", help="Resume training from last checkpoint")
+    args = parser.parse_args()
+
+    print("=== Python info ===")
+    print("Python executable:", sys.executable)
+    print("Python version:", sys.version)
+
+    print("\n=== Torch / CUDA info ===")
+    print("Torch version:", torch.__version__)
+    print("CUDA available:", torch.cuda.is_available())
+    print("CUDA device count:", torch.cuda.device_count())
+    if torch.cuda.is_available():
+        print("GPU 0:", torch.cuda.get_device_name(0))
+    else:
+        print("No CUDA device visible to this Python.")
+
+    # If no CUDA, stop early so you don't waste time training on CPU by mistake
+    if not torch.cuda.is_available():
+        print("\nERROR: CUDA is not available in this Python environment. "
+              "Make sure you are using the Python that has GPU support.")
+        sys.exit(1)
+
+    # Check if resuming from checkpoint
+    checkpoint_path = Path("runs/detect/ppe_train/weights/last.pt")
+    
+    if args.resume:
+        if checkpoint_path.exists():
+            print(f"\n=== Resuming training from {checkpoint_path} ===")
+            model = YOLO(str(checkpoint_path))
+            results = model.train(resume=True)
+        else:
+            print(f"\nERROR: No checkpoint found at {checkpoint_path}")
+            print("Starting fresh training instead...")
+            args.resume = False
+    
+    if not args.resume:
+        print("\n=== Starting YOLO training on GPU 0 ===")
+        
+        # Load pretrained YOLO11m (medium model - better accuracy) and train on PPE dataset
+        model = YOLO("yolo11m.pt")  # Will auto-download if not present
+
+        # Train with optimized settings for better helmet detection
+        results = model.train(
+            data="D:/Helmet-Vest/data/data.yaml",  # Absolute path to data config
+            epochs=50,                              # 50 epochs (early stopping will end sooner if needed)
+            imgsz=640,                              # Image size
+            device=0,                               # GPU 0
+            batch=16,                               # Batch size (adjust based on GPU memory)
+            patience=20,                            # Early stopping patience
+            save=True,                              # Save checkpoints
+            project="runs/detect",                  # Project directory
+            name="ppe_train",                       # Run name
+            exist_ok=True,                          # Overwrite existing
+            pretrained=True,                        # Use pretrained weights
+            optimizer="AdamW",                      # Optimizer
+            lr0=0.001,                              # Initial learning rate
+            lrf=0.01,                               # Final learning rate factor
+            momentum=0.937,                         # SGD momentum
+            weight_decay=0.0005,                    # Weight decay
+            warmup_epochs=3,                        # Warmup epochs
+            warmup_momentum=0.8,                    # Warmup momentum
+            box=7.5,                                # Box loss gain
+            cls=0.5,                                # Class loss gain
+            hsv_h=0.015,                            # HSV-Hue augmentation
+            hsv_s=0.7,                              # HSV-Saturation augmentation
+            hsv_v=0.4,                              # HSV-Value augmentation
+            degrees=10.0,                           # Rotation augmentation
+            translate=0.1,                          # Translation augmentation
+            scale=0.5,                              # Scale augmentation
+            flipud=0.0,                             # Flip up-down (disabled for PPE)
+            fliplr=0.5,                             # Flip left-right
+            mosaic=1.0,                             # Mosaic augmentation
+            mixup=0.1,                              # Mixup augmentation
+            workers=0,                              # Disable multiprocessing workers on Windows
+        )
+
+    print("\nTraining finished!")
+    print("Best model saved at:", model.trainer.best)
+    print("Results directory:", model.trainer.save_dir)
+
+
+if __name__ == "__main__":
+    freeze_support()
+    main()

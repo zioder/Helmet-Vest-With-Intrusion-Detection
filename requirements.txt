@@ -1,0 +1,51 @@
+# Core dependencies
+numpy>=1.21.0
+opencv-python>=4.5.0
+scikit-image>=0.19.0
+scikit-learn>=1.0.0
+joblib>=1.1.0
+tqdm>=4.62.0
+Pillow>=9.0.0
+
+# GPU acceleration (optional but recommended for CUDA support)
+# Install these for GPU-accelerated training and inference:
+# cupy-cuda11x>=10.0.0  # Replace 11x with your CUDA version (e.g., cuda115, cuda116, cuda117, cuda118)
+# cuml-cu11>=22.0.0     # RAPIDS cuML for GPU-accelerated ML
+
+# Frontend
+streamlit>=1.20.0
+streamlit-drawable-canvas>=0.9.0
+
+# YOLO and deep learning
+ultralytics>=8.0.0
+torch>=2.0.0
+
+# Geometry operations
+shapely>=2.0.0
+
+# Alternative GPU-accelerated classifier
+xgboost>=1.6.0
+
+# For YOLO format and additional utilities
+PyYAML>=5.4.0
+
+# Optional: For better performance
+# numba>=0.55.0
+
+# Installation instructions:
+# 
+# 1. Basic CPU installation:
+#    pip install -r requirements.txt
+#
+# 2. GPU installation (CUDA 11.x):
+#    pip install -r requirements.txt
+#    pip install cupy-cuda11x  # Replace 11x with your CUDA version
+#    
+# 3. Full GPU installation with RAPIDS (recommended for best performance):
+#    conda create -n hog_detector python=3.9
+#    conda activate hog_detector
+#    conda install -c rapidsai -c nvidia -c conda-forge cuml=22.12 python=3.9 cudatoolkit=11.5
+#    pip install -r requirements.txt
+#
+# 4. Verify CUDA installation:
+#    python -c "import cupy; print(cupy.cuda.runtime.getDeviceCount())"
