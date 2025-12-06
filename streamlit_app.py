@@ -34,7 +34,6 @@ PPE_CLASSES = {
 def load_models(person_model_path, ppe_model_path=None):
     """Load YOLO models with GPU support."""
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
-    st.sidebar.info(f"🖥️ Using device: **{device.upper()}**")
     
     if torch.cuda.is_available():
         st.sidebar.success(f"GPU: {torch.cuda.get_device_name(0)}")
@@ -423,18 +422,20 @@ def canvas_to_polygon(canvas_result, scale_x, scale_y):
 
 
 def main():
-    st.title("🦺 Intrusion & PPE Detection System")
+    st.title("Intrusion & PPE Detection System")
     st.markdown("Upload a video, select a restricted zone, and detect intrusions with PPE compliance checking.")
     
     # Sidebar configuration
-    st.sidebar.header("⚙️ Configuration")
+    st.sidebar.header("Configuration")
     
     # Use the NEW trained model for person, helmet, vest detection (single unified model)
     # Check for best available model
     model_paths = [
-        "runs/detect/ppe_train/weights/best.pt",  # New training
-        "runs/detect/ppe_train/weights/last.pt",  # Last checkpoint
-        "runs/detect/train2/weights/best.pt",     # Old training (fallback)
+        "runs/detect/ppe_train_v2/weights/best.pt",  # Latest training (preferred)
+        "runs/detect/ppe_train_v2/weights/last.pt",  # Fallback for v2
+        "runs/detect/ppe_train/weights/best.pt",     # Previous training
+        "runs/detect/ppe_train/weights/last.pt",     # Previous last checkpoint
+        "runs/detect/train2/weights/best.pt",        # Old training (legacy fallback)
     ]
     
     ppe_model_path = None
@@ -447,7 +448,7 @@ def main():
         st.error("No trained PPE model found! Please train the model first using train.py")
         return
     
-    st.sidebar.success(f"📦 Model: `{ppe_model_path}`")
+    st.sidebar.success(f"Model: `{ppe_model_path}`")
     
     # Detection settings
     st.sidebar.subheader("Detection Settings")
@@ -478,7 +479,7 @@ def main():
         st.session_state.processed = False
     
     # Step 1: Video Upload
-    st.header("📹 Step 1: Upload Video")
+    st.header("Step 1: Upload Video")
     uploaded_file = st.file_uploader(
         "Choose a video file",
         type=['mp4', 'avi', 'mov', 'mkv'],
@@ -503,12 +504,16 @@ def main():
     
     # Step 2: Zone Selection
     if st.session_state.first_frame is not None:
-        st.header("🎯 Step 2: Select Restricted Zone")
+        st.header("Step 2: Select Restricted Zone")
         st.markdown("**Draw a polygon** on the frame below to define the restricted zone.")
         st.info("💡 Click to add points. Double-click to close the polygon.")
         
         frame = st.session_state.first_frame
         orig_h, orig_w = frame.shape[:2]
+        
+        # Initialize canvas key for resetting
+        if 'canvas_key' not in st.session_state:
+            st.session_state.canvas_key = 0
         
         # Scale image for canvas (max width 800px for better UX)
         max_canvas_width = 800
@@ -530,7 +535,7 @@ def main():
                 stroke_color="#FF0000",
                 background_image=frame_pil,
                 drawing_mode="polygon",
-                key="canvas",
+                key=f"canvas_{st.session_state.canvas_key}",
                 height=canvas_height,
                 width=canvas_width,
             )
@@ -563,17 +568,15 @@ def main():
             
             if st.button("🗑️ Clear Zone"):
                 st.session_state.polygon_points = []
+                if 'canvas_key' not in st.session_state:
+                    st.session_state.canvas_key = 0
+                st.session_state.canvas_key += 1
                 st.rerun()
     
     # Step 3: Process Video
     if st.session_state.polygon_points and st.session_state.video_path:
-        st.header("🎬 Step 3: Process Video")
+        st.header("Step 3: Process Video")
         
-        col1, col2 = st.columns(2)
-        with col1:
-            st.write("**Zone Points:**", st.session_state.polygon_points[:3], "...")
-        with col2:
-            st.write(f"**Checks:** Helmet={check_helmet}, Vest={check_vest}")
         
         if st.button("🚀 Start Processing", type="primary"):
             progress_bar = st.progress(0)
@@ -608,30 +611,8 @@ def main():
             else:
                 st.error(f"Processing failed: {stats.get('error', 'Unknown error')}")
     
-    # Step 4: Results
-    if st.session_state.get('processed', False):
-        st.header("📊 Step 4: Results")
-        
-        stats = st.session_state.stats
-        
-        # Display statistics
-        col1, col2, col3, col4 = st.columns(4)
-        
-        with col1:
-            st.metric("Total Frames", stats['total_frames'])
-        with col2:
-            st.metric("Intrusion Frames", stats['intrusion_frames'])
-        with col3:
-            st.metric("Helmet Violations", stats['helmet_violations'])
-        with col4:
-            st.metric("Vest Violations", stats['vest_violations'])
         
         # Additional stats
-        st.subheader("📈 Summary")
-        intrusion_pct = (stats['intrusion_frames'] / stats['total_frames']) * 100 if stats['total_frames'] > 0 else 0
-        st.write(f"- **Intrusion Rate:** {intrusion_pct:.1f}% of frames")
-        st.write(f"- **Total Persons Detected in Zone:** {stats['total_persons_in_zone']}")
-        st.write(f"- **Total Violations:** {len(stats['violations'])}")
         
         # Display output video
         st.subheader("🎥 Processed Video")
@@ -646,23 +627,13 @@ def main():
         
         # Download button
         st.download_button(
-            label="📥 Download Processed Video",
+            label="Download Processed Video",
             data=video_bytes,
             file_name="processed_intrusion_ppe.mp4",
             mime="video/mp4"
         )
         
-        # Violation details
-        if stats['violations']:
-            st.subheader("⚠️ Violation Details")
-            
-            with st.expander("View All Violations"):
-                for v in stats['violations'][:50]:  # Limit to first 50
-                    st.write(f"Frame {v['frame']}: {', '.join(v['violations'])}")
-                
-                if len(stats['violations']) > 50:
-                    st.info(f"... and {len(stats['violations']) - 50} more violations")
-
 
 if __name__ == "__main__":
     main()
+

@@ -32,7 +32,7 @@ def main():
         sys.exit(1)
 
     # Check if resuming from checkpoint
-    checkpoint_path = Path("runs/detect/ppe_train/weights/last.pt")
+    checkpoint_path = Path("runs/detect/ppe_train_v2/weights/last.pt")
     
     if args.resume:
         if checkpoint_path.exists():
@@ -47,41 +47,44 @@ def main():
     if not args.resume:
         print("\n=== Starting YOLO training on GPU 0 ===")
         
-        # Load pretrained YOLO11m (medium model - better accuracy) and train on PPE dataset
-        model = YOLO("yolo11m.pt")  # Will auto-download if not present
+        # Load pretrained YOLO11m (medium model - good speed/accuracy for RTX 4060)
+        model = YOLO("yolo11m.pt")  # Medium model - fast inference on RTX 4060
 
-        # Train with optimized settings for better helmet detection
+        # Train with optimized settings for RTX 4060 8GB VRAM (speed + accuracy)
         results = model.train(
             data="D:/Helmet-Vest/data/data.yaml",  # Absolute path to data config
-            epochs=50,                              # 50 epochs (early stopping will end sooner if needed)
-            imgsz=640,                              # Image size
+            epochs=100,                             # More epochs for better convergence
+            imgsz=640,                              # Keep 640 for fast inference
             device=0,                               # GPU 0
-            batch=16,                               # Batch size (adjust based on GPU memory)
-            patience=20,                            # Early stopping patience
+            batch=16,                               # Good batch size for 8GB VRAM
+            patience=30,                            # Longer patience before early stopping
             save=True,                              # Save checkpoints
             project="runs/detect",                  # Project directory
-            name="ppe_train",                       # Run name
+            name="ppe_train_v2",                    # New run name
             exist_ok=True,                          # Overwrite existing
             pretrained=True,                        # Use pretrained weights
             optimizer="AdamW",                      # Optimizer
-            lr0=0.001,                              # Initial learning rate
+            lr0=0.0005,                             # Lower learning rate for stability
             lrf=0.01,                               # Final learning rate factor
             momentum=0.937,                         # SGD momentum
             weight_decay=0.0005,                    # Weight decay
-            warmup_epochs=3,                        # Warmup epochs
+            warmup_epochs=5,                        # Longer warmup for stability
             warmup_momentum=0.8,                    # Warmup momentum
             box=7.5,                                # Box loss gain
             cls=0.5,                                # Class loss gain
             hsv_h=0.015,                            # HSV-Hue augmentation
             hsv_s=0.7,                              # HSV-Saturation augmentation
             hsv_v=0.4,                              # HSV-Value augmentation
-            degrees=10.0,                           # Rotation augmentation
-            translate=0.1,                          # Translation augmentation
-            scale=0.5,                              # Scale augmentation
+            degrees=15.0,                           # More rotation augmentation
+            translate=0.2,                          # More translation augmentation
+            scale=0.9,                              # More scale variation
             flipud=0.0,                             # Flip up-down (disabled for PPE)
             fliplr=0.5,                             # Flip left-right
             mosaic=1.0,                             # Mosaic augmentation
-            mixup=0.1,                              # Mixup augmentation
+            mixup=0.15,                             # Moderate mixup augmentation
+            copy_paste=0.1,                         # Copy-paste augmentation for small objects
+            close_mosaic=15,                        # Disable mosaic in last 15 epochs
+            amp=True,                               # Mixed precision for faster training
             workers=0,                              # Disable multiprocessing workers on Windows
         )
 
