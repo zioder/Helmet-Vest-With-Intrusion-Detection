@@ -11,9 +11,22 @@ import os
 from pathlib import Path
 from ultralytics import YOLO
 from shapely.geometry import Point, Polygon
-from streamlit_drawable_canvas import st_canvas
 from PIL import Image
 import torch
+from streamlit.elements.lib.image_utils import image_to_url as _image_to_url_new
+from streamlit.elements.lib.layout_utils import LayoutConfig
+
+# Monkey-patch to fix streamlit-drawable-canvas compatibility with newer Streamlit versions
+# The library expects streamlit.elements.image.image_to_url (removed in Streamlit 1.29+)
+import streamlit.elements.image as st_image
+if not hasattr(st_image, "image_to_url"):
+    def _image_to_url(image, width, clamp, channels, output_format, image_id):
+        layout_config = LayoutConfig(width=width)
+        return _image_to_url_new(image, layout_config, clamp, channels, output_format, image_id)
+
+    st_image.image_to_url = _image_to_url
+
+from streamlit_drawable_canvas import st_canvas
 
 # Page configuration
 st.set_page_config(
@@ -374,18 +387,22 @@ def convert_to_h264(input_path):
     """Convert video to H.264 codec for browser compatibility using ffmpeg."""
     import subprocess
     import shutil
-    
-    # Check if ffmpeg is available
-    if shutil.which('ffmpeg') is None:
-        # ffmpeg not available, return original path
-        return input_path
-    
+
     output_path = input_path.replace('.mp4', '_h264.mp4')
-    
+
+    # Prefer system ffmpeg, fallback to imageio-ffmpeg bundled binary
+    ffmpeg_path = shutil.which('ffmpeg')
+    if ffmpeg_path is None:
+        try:
+            import imageio_ffmpeg
+            ffmpeg_path = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            return input_path
+
     try:
         # Convert using ffmpeg with H.264 codec
         cmd = [
-            'ffmpeg', '-y', '-i', input_path,
+            ffmpeg_path, '-y', '-i', input_path,
             '-c:v', 'libx264', '-preset', 'fast',
             '-crf', '23', '-c:a', 'aac',
             '-movflags', '+faststart',
@@ -477,6 +494,8 @@ def main():
         st.session_state.first_frame = None
     if 'processed' not in st.session_state:
         st.session_state.processed = False
+    if 'output_path' not in st.session_state:
+        st.session_state.output_path = None
     
     # Step 1: Video Upload
     st.header("Step 1: Upload Video")
@@ -497,7 +516,7 @@ def main():
         first_frame = extract_first_frame(st.session_state.video_path)
         if first_frame is not None:
             st.session_state.first_frame = first_frame
-            st.success("✅ Video uploaded successfully!")
+            st.success(" Video uploaded successfully!")
         else:
             st.error("Failed to extract frame from video")
             return
@@ -506,7 +525,7 @@ def main():
     if st.session_state.first_frame is not None:
         st.header("Step 2: Select Restricted Zone")
         st.markdown("**Draw a polygon** on the frame below to define the restricted zone.")
-        st.info("💡 Click to add points. Double-click to close the polygon.")
+        st.info(" Click to add points. Double-click to close the polygon.")
         
         frame = st.session_state.first_frame
         orig_h, orig_w = frame.shape[:2]
@@ -521,7 +540,7 @@ def main():
         canvas_width = int(orig_w * scale)
         canvas_height = int(orig_h * scale)
         
-        # Resize frame for canvas
+        # Resize frame for canvas (frame is already RGB from extract_first_frame)
         frame_resized = cv2.resize(frame, (canvas_width, canvas_height))
         frame_pil = Image.fromarray(frame_resized)
         
@@ -612,26 +631,28 @@ def main():
                 st.error(f"Processing failed: {stats.get('error', 'Unknown error')}")
     
         
-        # Additional stats
-        
-        # Display output video
-        st.subheader("🎥 Processed Video")
-        
-        # Convert video to compatible format for Streamlit
-        output_path = st.session_state.output_path
-        
-        # Read and display video
-        with open(output_path, 'rb') as video_file:
-            video_bytes = video_file.read()
-            st.video(video_bytes)
-        
-        # Download button
-        st.download_button(
-            label="Download Processed Video",
-            data=video_bytes,
-            file_name="processed_intrusion_ppe.mp4",
-            mime="video/mp4"
-        )
+        # Display results if processing is complete
+        if st.session_state.processed and 'output_path' in st.session_state:
+            # Additional stats
+
+            # Display output video
+            st.subheader("🎥 Processed Video")
+
+            # Convert video to compatible format for Streamlit
+            output_path = st.session_state.output_path
+
+            # Read and display video
+            with open(output_path, 'rb') as video_file:
+                video_bytes = video_file.read()
+                st.video(video_bytes)
+
+            # Download button
+            st.download_button(
+                label="Download Processed Video",
+                data=video_bytes,
+                file_name="processed_intrusion_ppe.mp4",
+                mime="video/mp4"
+            )
         
 
 if __name__ == "__main__":
